@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Gestion de voitures | Tableau de bord automobile</title>
+    <!-- Bootstrap 5 CSS uniquement -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+</head>
+<body class="bg-light">
+
+<div class="container py-4 py-md-5">
+    <!-- Header -->
+    <div class="bg-white rounded-4 shadow-sm p-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1 class="h2 fw-bold mb-1 text-dark">
+                <i class="fas fa-car-side text-primary me-2"></i>
+                Gestion de flotte
+            </h1>
+            <p class="text-secondary mb-0 small">Ajoutez, modifiez ou supprimez vos véhicules</p>
+        </div>
+        <div class="bg-light rounded-pill px-4 py-2 border">
+            <i class="fas fa-chart-line text-primary me-2"></i>
+            Total véhicules : <strong id="totalCarsBadge" class="ms-1">0</strong>
+        </div>
+    </div>
+
+    <!-- Formulaire -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-body p-4">
+            <h2 class="h4 fw-semibold mb-4">
+                <i class="fas fa-edit text-primary me-2"></i> Formulaire véhicule
+            </h2>
+            <form id="carForm">
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small text-secondary">
+                            <i class="fas fa-trademark me-1"></i> Marque *
+                        </label>
+                        <input type="text" id="brand" class="form-control" placeholder="Ex: Renault, Tesla, BMW">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small text-secondary">
+                            <i class="fas fa-car me-1"></i> Modèle *
+                        </label>
+                        <input type="text" id="model" class="form-control" placeholder="Ex: Clio, Model 3, X5">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small text-secondary">
+                            <i class="fas fa-calendar-alt me-1"></i> Année *
+                        </label>
+                        <input type="number" id="year" class="form-control" placeholder="2023" min="1900" max="2030">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small text-secondary">
+                            <i class="fas fa-id-card me-1"></i> Immatriculation *
+                        </label>
+                        <input type="text" id="plate" class="form-control" placeholder="AB-123-CD">
+                    </div>
+                </div>
+                <div class="mt-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary px-4" id="submitBtn">
+                        <i class="fas fa-plus-circle me-2"></i> Ajouter la voiture
+                    </button>
+                    <button type="button" class="btn btn-secondary px-4" id="cancelEditBtn">
+                        <i class="fas fa-undo-alt me-2"></i> Annuler
+                    </button>
+                </div>
+                <div id="formError" class="alert alert-danger mt-3 d-none" role="alert">
+                    <i class="fas fa-exclamation-triangle me-2"></i> <span id="errorText"></span>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- En-tête du parc -->
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 fw-semibold m-0"><i class="fas fa-warehouse text-primary me-2"></i> Parc automobile</h2>
+        <span class="badge bg-secondary px-3 py-2" id="carCounterSpan">0 véhicule(s)</span>
+    </div>
+
+    <!-- Grille des voitures -->
+    <div id="carsListContainer" class="row g-4">
+        <div class="col-12">
+            <div class="text-center py-5 bg-white rounded-4 shadow-sm">
+                <i class="fas fa-car fa-3x text-secondary mb-3"></i>
+                <p class="text-secondary mb-0">Aucune voiture enregistrée. Ajoutez votre premier véhicule !</p>
+            </div>
+        </div>
+    </div>
+
+    <footer class="mt-5 pt-3 text-center text-secondary small border-top">
+        <i class="fas fa-database me-1"></i> Gestion simplifiée • Sauvegarde automatique (localStorage)
+    </footer>
+</div>
+
+<script>
+    // ---------- Gestion des données véhicules ----------
+    let cars = [];
+    let editingId = null;
+
+    // Éléments DOM
+    const form = document.getElementById('carForm');
+    const brandInput = document.getElementById('brand');
+    const modelInput = document.getElementById('model');
+    const yearInput = document.getElementById('year');
+    const plateInput = document.getElementById('plate');
+    const submitBtn = document.getElementById('submitBtn');
+    const cancelEditBtn = document.getElementById('cancelEditBtn');
+    const carsContainer = document.getElementById('carsListContainer');
+    const totalCarsBadge = document.getElementById('totalCarsBadge');
+    const carCounterSpan = document.getElementById('carCounterSpan');
+    const errorDiv = document.getElementById('formError');
+    const errorTextSpan = document.getElementById('errorText');
+
+    // Afficher / masquer erreur
+    function showError(message) {
+        errorTextSpan.innerText = message;
+        errorDiv.classList.remove('d-none');
+        setTimeout(() => {
+            errorDiv.classList.add('d-none');
+        }, 3500);
+    }
+    function hideError() { 
+        errorDiv.classList.add('d-none');
+    }
+
+    // Validation des champs
+    function validateForm(isEdit = false, currentId = null) {
+        const brand = brandInput.value.trim();
+        const model = modelInput.value.trim();
+        const year = yearInput.value.trim();
+        const plate = plateInput.value.trim().toUpperCase();
+
+        if (!brand) { showError("La marque est obligatoire."); return false; }
+        if (!model) { showError("Le modèle est obligatoire."); return false; }
+        if (!year) { showError("L'année est obligatoire."); return false; }
+        const yearNum = parseInt(year);
+        const currentYear = new Date().getFullYear();
+        if (isNaN(yearNum) || yearNum < 1900 || yearNum > currentYear + 1) {
+            showError(`Année invalide (entre 1900 et ${currentYear + 1})`);
+            return false;
+        }
+        if (!plate) { showError("L'immatriculation est obligatoire."); return false; }
+        if (plate.length < 3) { showError("L'immatriculation doit contenir au moins 3 caractères."); return false; }
+
+        // Vérification des doublons
+        const duplicate = cars.find(car => car.plate === plate && (isEdit ? car.id !== currentId : true));
+        if (duplicate) {
+            showError(`Une voiture avec l'immatriculation ${plate} existe déjà.`);
+            return false;
+        }
+        return true;
+    }
+
+    function persistCars() {
+        localStorage.setItem('garage_cars', JSON.stringify(cars));
+    }
+
+    function loadCarsFromStorage() {
+        const stored = localStorage.getItem('garage_cars');
+        if (stored) {
+            try {
+                cars = JSON.parse(stored);
+                if (!Array.isArray(cars)) cars = [];
+                cars = cars.filter(c => c && typeof c === 'object').map(c => ({ ...c, id: Number(c.id) }));
+            } catch(e) { cars = []; }
+        } else {
+            cars = [];
+        }
+        renderCarsList();
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/[&<>]/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            return m;
+        });
+    }
+
+    function showTemporaryMessage(msg) {
+        const toast = document.createElement('div');
+        toast.className = 'position-fixed bottom-0 start-50 translate-middle-x mb-3 p-3 bg-dark text-white rounded-pill shadow';
+        toast.style.zIndex = '1050';
+        toast.innerText = msg;
+        document.body.appendChild(toast);
+        setTimeout(() => {
+            toast.remove();
+        }, 2200);
+    }
+
+    function resetFormAndEditing() {
+        brandInput.value = '';
+        modelInput.value = '';
+        yearInput.value = '';
+        plateInput.value = '';
+        editingId = null;
+        submitBtn.innerHTML = '<i class="fas fa-plus-circle me-2"></i> Ajouter la voiture';
+        submitBtn.className = 'btn btn-primary px-4';
+        hideError();
+    }
+
+    function renderCarsList() {
+        if (!carsContainer) return;
+        if (cars.length === 0) {
+            carsContainer.innerHTML = `
+                <div class="col-12">
+                    <div class="text-center py-5 bg-white rounded-4 shadow-sm">
+                        <i class="fas fa-car fa-3x text-secondary mb-3"></i>
+                        <p class="text-secondary mb-0">Aucune voiture enregistrée. Ajoutez votre premier véhicule !</p>
+                    </div>
+                </div>
+            `;
+            totalCarsBadge.innerText = '0';
+            carCounterSpan.innerText = '0 véhicule(s)';
+            return;
+        }
+
+        let cardsHTML = '';
+        cars.forEach(car => {
+            cardsHTML += `
+                <div class="col-md-6 col-xl-4">
+                    <div class="card h-100 shadow-sm border-0 rounded-4">
+                        <div class="card-body p-4">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div class="fs-1 text-primary">
+                                    <i class="fas fa-car-side"></i>
+                                </div>
+                                <div class="btn-group">
+                                    <button class="btn btn-sm btn-outline-warning rounded-pill me-2" data-id="${car.id}" data-action="edit">
+                                        <i class="fas fa-pencil-alt"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger rounded-pill" data-id="${car.id}" data-action="delete">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <small class="text-secondary fw-semibold"><i class="fas fa-tag me-1"></i> Marque</small>
+                                <p class="fw-medium mb-1">${escapeHtml(car.brand)}</p>
+                            </div>
+                            <div class="mb-2">
+                                <small class="text-secondary fw-semibold"><i class="fas fa-car me-1"></i> Modèle</small>
+                                <p class="fw-medium mb-1">${escapeHtml(car.model)}</p>
+                            </div>
+                            <div class="mb-2">
+                                <small class="text-secondary fw-semibold"><i class="fas fa-calendar me-1"></i> Année</small>
+                                <p class="fw-medium mb-1">${car.year}</p>
+                            </div>
+                            <div>
+                                <small class="text-secondary fw-semibold"><i class="fas fa-id-card me-1"></i> Immatriculation</small>
+                                <p class="fw-medium mb-0"><span class="badge bg-light text-dark border">${escapeHtml(car.plate.toUpperCase())}</span></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        carsContainer.innerHTML = cardsHTML;
+        const count = cars.length;
+        totalCarsBadge.innerText = count;
+        carCounterSpan.innerText = count === 1 ? '1 véhicule' : `${count} véhicules`;
+    }
+
+    function addOrUpdateCar(event) {
+        event.preventDefault();
+        hideError();
+
+        const isEdit = editingId !== null;
+        if (!validateForm(isEdit, editingId)) return;
+
+        const brand = brandInput.value.trim();
+        const model = modelInput.value.trim();
+        const year = parseInt(yearInput.value.trim());
+        const plate = plateInput.value.trim().toUpperCase();
+
+        if (isEdit) {
+            const index = cars.findIndex(c => c.id === editingId);
+            if (index !== -1) {
+                cars[index] = { ...cars[index], brand, model, year, plate };
+                showTemporaryMessage("✅ Véhicule modifié avec succès !");
+            } else {
+                showError("Erreur: véhicule introuvable.");
+                return;
+            }
+        } else {
+            const newId = Date.now();
+            cars.push({ id: newId, brand, model, year, plate });
+            showTemporaryMessage("🚗 Voiture ajoutée avec succès !");
+        }
+        resetFormAndEditing();
+        persistCars();
+        renderCarsList();
+    }
+
+    function editCarById(id) {
+        const car = cars.find(c => c.id === id);
+        if (!car) return;
+        editingId = car.id;
+        brandInput.value = car.brand;
+        modelInput.value = car.model;
+        yearInput.value = car.year;
+        plateInput.value = car.plate;
+        submitBtn.innerHTML = '<i class="fas fa-save me-2"></i> Modifier la voiture';
+        submitBtn.className = 'btn btn-warning px-4';
+        document.querySelector('.card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        hideError();
+    }
+
+    function deleteCarById(id) {
+        const carToDelete = cars.find(c => c.id === id);
+        if (!carToDelete) return;
+        if (confirm(`Supprimer ${carToDelete.brand} ${carToDelete.model} (${carToDelete.plate}) ?`)) {
+            cars = cars.filter(c => c.id !== id);
+            if (editingId === id) resetFormAndEditing();
+            persistCars();
+            renderCarsList();
+            showTemporaryMessage("🗑️ Véhicule supprimé");
+        }
+    }
+
+    function handleCarActions(e) {
+        let target = e.target.closest('[data-action]');
+        if (!target) return;
+        const action = target.getAttribute('data-action');
+        const idStr = target.getAttribute('data-id');
+        if (!idStr) return;
+        const carId = parseInt(idStr);
+        if (action === 'edit') {
+            editCarById(carId);
+        } else if (action === 'delete') {
+            deleteCarById(carId);
+        }
+    }
+
+    function onCancelEdit() {
+        if (editingId !== null) {
+            resetFormAndEditing();
+            showTemporaryMessage("Modification annulée");
+        } else {
+            resetFormAndEditing();
+        }
+    }
+
+    function initEventListeners() {
+        form.addEventListener('submit', addOrUpdateCar);
+        cancelEditBtn.addEventListener('click', onCancelEdit);
+        carsContainer.addEventListener('click', handleCarActions);
+    }
+
+    function init() {
+        loadCarsFromStorage();
+        initEventListeners();
+        resetFormAndEditing();
+    }
+
+    init();
+</script>
+</body>
+</html>
